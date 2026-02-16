@@ -3,11 +3,13 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+const priceFormatter = new Intl.NumberFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return priceFormatter.format(price) + ' تومان';
 };
 
-const CoffeeIcon = () => (
+const CoffeeIcon = React.memo(() => (
   <div className="flex flex-col items-center">
     <svg 
       width="40" 
@@ -22,7 +24,7 @@ const CoffeeIcon = () => (
     </svg>
     <div className="w-10 h-1 bg-black mt-1 rounded-full opacity-30"></div>
   </div>
-);
+));
 
 /**
  * PERFORMANCE OPTIMIZATIONS:
@@ -47,6 +49,23 @@ const FullScreenBackground = React.memo(() => (
   </div>
 ));
 
+const MenuListItem = React.memo(({ item, onAdd }: { item: MenuItem, onAdd: (item: MenuItem) => void }) => (
+  <button
+    onClick={() => onAdd(item)}
+    className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
+    dir="rtl"
+  >
+    <div className="flex items-center gap-4">
+      <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
+      <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
+        +
+      </div>
+    </div>
+    <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
+    <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+  </button>
+));
+
 const App: React.FC = () => {
   const [view, setView] = useState<AppView>('customer');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -68,7 +87,7 @@ const App: React.FC = () => {
     localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
   };
 
-  const addToCart = (item: MenuItem) => {
+  const addToCart = React.useCallback((item: MenuItem) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -76,7 +95,7 @@ const App: React.FC = () => {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
-  };
+  }, []);
 
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(i => {
@@ -102,7 +121,7 @@ const App: React.FC = () => {
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).padEnd(6, '0').toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -323,7 +342,7 @@ const App: React.FC = () => {
                <div className="flex flex-col items-center">
                   <div className="w-60 h-60 md:w-80 md:h-80 rounded-full overflow-hidden shadow-[0_0_80px_rgba(0,0,0,0.8)] border-8 border-white/10 backdrop-blur-md group transition-transform duration-700 hover:scale-105">
                     <img 
-                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=1000&auto=format&fit=crop" 
+                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=600&auto=format&fit=crop"
                       alt="Coffee Cup" 
                       className="w-full h-full object-cover scale-110 group-hover:scale-125 transition-transform duration-1000"
                     />
@@ -348,21 +367,7 @@ const App: React.FC = () => {
 
           <div className="space-y-3 flex-grow overflow-y-auto custom-scrollbar px-2">
             {MENU_ITEMS.map((item) => (
-              <button 
-                key={item.id} 
-                onClick={() => addToCart(item)}
-                className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
-                dir="rtl"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
-                  <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
-                    +
-                  </div>
-                </div>
-                <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
-              </button>
+              <MenuListItem key={item.id} item={item} onAdd={addToCart} />
             ))}
           </div>
 
