@@ -3,11 +3,13 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+const priceFormatter = new Intl.NumberFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return priceFormatter.format(price) + ' تومان';
 };
 
-const CoffeeIcon = () => (
+const CoffeeIcon = React.memo(() => (
   <div className="flex flex-col items-center">
     <svg 
       width="40" 
@@ -22,7 +24,136 @@ const CoffeeIcon = () => (
     </svg>
     <div className="w-10 h-1 bg-black mt-1 rounded-full opacity-30"></div>
   </div>
-);
+));
+
+interface MenuItemRowProps {
+  item: MenuItem;
+  onAdd: (item: MenuItem) => void;
+}
+
+const MenuItemRow = React.memo(({ item, onAdd }: MenuItemRowProps) => (
+  <button
+    onClick={() => onAdd(item)}
+    className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
+    dir="rtl"
+  >
+    <div className="flex items-center gap-4">
+      <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
+      <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
+        +
+      </div>
+    </div>
+    <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
+    <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+  </button>
+));
+
+interface CartItemRowProps {
+  item: CartItem;
+  onUpdateQuantity: (id: string, delta: number) => void;
+  onRemove: (id: string) => void;
+}
+
+const CartItemRow = React.memo(({ item, onUpdateQuantity, onRemove }: CartItemRowProps) => (
+  <div className="flex justify-between items-center bg-zinc-50/50 p-6 rounded-3xl border border-gray-50 shadow-sm transition-all hover:bg-zinc-50">
+    <div className="flex flex-col">
+      <span className="font-bold text-2xl mb-1">{item.name}</span>
+      <span className="text-sm text-zinc-400 font-bold tracking-tighter">{formatPrice(item.numericPrice)}</span>
+    </div>
+    <div className="flex items-center gap-5">
+      <div className="flex items-center bg-white border-2 border-zinc-100 rounded-2xl overflow-hidden shadow-inner p-1">
+        <button
+          onClick={() => onUpdateQuantity(item.id, -1)}
+          className="w-10 h-10 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-colors rounded-xl font-black"
+        >
+          -
+        </button>
+        <span className="w-12 text-center font-black text-xl">
+          {item.quantity.toLocaleString('fa-IR')}
+        </span>
+        <button
+          onClick={() => onUpdateQuantity(item.id, 1)}
+          className="w-10 h-10 flex items-center justify-center hover:bg-green-50 hover:text-green-500 transition-colors rounded-xl font-black"
+        >
+          +
+        </button>
+      </div>
+      <button
+        onClick={() => onRemove(item.id)}
+        className="text-gray-300 hover:text-red-600 transition-colors"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-7 h-7">
+          <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-1c0-1.171-.933-2.144-2.106-2.144H9.123c-1.173 0-2.083.973-2.083 2.144v1m4.217 0a48.274 48.274 0 0 1 5.213 0" />
+        </svg>
+      </button>
+    </div>
+  </div>
+));
+
+interface OrderCardProps {
+  order: Order;
+  onMarkCompleted: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+const OrderCard = React.memo(({ order, onMarkCompleted, onDelete }: OrderCardProps) => (
+  <div className="group bg-white/95 backdrop-blur-md rounded-[2rem] shadow-sm border-2 transition-all overflow-hidden border-gray-100 hover:border-black/10 hover:shadow-xl animate-fade-in">
+    <div className="p-8 flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-50 gap-6">
+      <div>
+        <div className="flex items-center gap-4 mb-2">
+          <span className="font-black text-2xl tracking-tighter">ORD-{order.id}</span>
+          <span className="text-[10px] px-3 py-1 rounded-full font-black uppercase bg-amber-100 text-amber-700">
+            {order.status === 'pending' ? 'در صف تهیه' : 'تحویل شده'}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-zinc-400 text-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+          <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
+          <span className="mx-1">•</span>
+          <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
+        <div className="text-left">
+          <p className="text-xs text-zinc-400 font-bold mb-1">مبلغ نهایی</p>
+          <span className="text-2xl font-black text-zinc-900">{formatPrice(order.totalPrice)}</span>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => onMarkCompleted(order.id)}
+            className="bg-zinc-900 text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-zinc-800 transition-all shadow-lg shadow-black/10"
+          >
+            تکمیل و حذف از لیست
+          </button>
+          <button
+            onClick={() => onDelete(order.id)}
+            className="bg-red-50 text-red-500 p-3 rounded-xl hover:bg-red-100 transition-colors"
+            title="حذف اجباری"
+          >
+             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-1c0-1.171-.933-2.144-2.106-2.144H9.123c-1.173 0-2.083.973-2.083 2.144v1m4.217 0a48.274 48.274 0 0 1 5.213 0" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {order.items.map((item, idx) => (
+        <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="flex flex-col">
+            <span className="font-bold text-zinc-800">{item.name}</span>
+            <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
+          </div>
+          <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
+            {item.quantity.toLocaleString('fa-IR')}
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+));
 
 /**
  * PERFORMANCE OPTIMIZATIONS:
@@ -62,13 +193,13 @@ const App: React.FC = () => {
   const [loginError, setLoginError] = useState('');
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
 
-  // Sync orders to localStorage
-  const updateOrders = (newOrders: Order[]) => {
+  // Sync orders to localStorage - Stable reference
+  const updateOrders = React.useCallback((newOrders: Order[]) => {
     setOrders(newOrders);
     localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
-  };
+  }, []);
 
-  const addToCart = (item: MenuItem) => {
+  const addToCart = React.useCallback((item: MenuItem) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -76,9 +207,9 @@ const App: React.FC = () => {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
-  };
+  }, []);
 
-  const updateQuantity = (id: string, delta: number) => {
+  const updateQuantity = React.useCallback((id: string, delta: number) => {
     setCart(prev => prev.map(i => {
       if (i.id === id) {
         const newQty = Math.max(0, i.quantity + delta);
@@ -86,11 +217,11 @@ const App: React.FC = () => {
       }
       return i;
     }).filter(Boolean) as CartItem[]);
-  };
+  }, []);
 
-  const removeFromCart = (id: string) => {
+  const removeFromCart = React.useCallback((id: string) => {
     setCart(prev => prev.filter(i => i.id !== id));
-  };
+  }, []);
 
   const totalPrice = useMemo(() => {
     return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
@@ -100,9 +231,9 @@ const App: React.FC = () => {
     return cart.reduce((sum, item) => sum + item.quantity, 0);
   }, [cart]);
 
-  const submitOrder = () => {
+  const submitOrder = React.useCallback(() => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).padEnd(6, '0').toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -113,9 +244,9 @@ const App: React.FC = () => {
     setIsCartOpen(false);
     setShowOrderSuccess(true);
     setTimeout(() => setShowOrderSuccess(false), 3000);
-  };
+  }, [cart, totalPrice, orders, updateOrders]);
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = React.useCallback((e: React.FormEvent) => {
     e.preventDefault();
     if (loginForm.username === 'admin' && loginForm.password === 'admin') {
       setView('admin-dashboard');
@@ -124,18 +255,18 @@ const App: React.FC = () => {
     } else {
       setLoginError('نام کاربری یا رمز عبور اشتباه است');
     }
-  };
+  }, [loginForm]);
 
-  const markOrderAsCompleted = (id: string) => {
+  const markOrderAsCompleted = React.useCallback((id: string) => {
     // As per user request: When completing the order, it should be deleted/removed from the list
     updateOrders(orders.filter(o => o.id !== id));
-  };
+  }, [orders, updateOrders]);
 
-  const deleteOrder = (id: string) => {
+  const deleteOrder = React.useCallback((id: string) => {
     if (window.confirm('آیا از حذف این سفارش مطمئن هستید؟')) {
       updateOrders(orders.filter(o => o.id !== id));
     }
-  };
+  }, [orders, updateOrders]);
 
   // --- ADMIN LOGIN VIEW ---
   if (view === 'admin-login') {
@@ -225,62 +356,12 @@ const App: React.FC = () => {
               </div>
             ) : (
               orders.map(order => (
-                <div key={order.id} className="group bg-white/95 backdrop-blur-md rounded-[2rem] shadow-sm border-2 transition-all overflow-hidden border-gray-100 hover:border-black/10 hover:shadow-xl animate-fade-in">
-                  <div className="p-8 flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-50 gap-6">
-                    <div>
-                      <div className="flex items-center gap-4 mb-2">
-                        <span className="font-black text-2xl tracking-tighter">ORD-{order.id}</span>
-                        <span className="text-[10px] px-3 py-1 rounded-full font-black uppercase bg-amber-100 text-amber-700">
-                          {order.status === 'pending' ? 'در صف تهیه' : 'تحویل شده'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-zinc-400 text-sm">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                        </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
-                        <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
-                      <div className="text-left">
-                        <p className="text-xs text-zinc-400 font-bold mb-1">مبلغ نهایی</p>
-                        <span className="text-2xl font-black text-zinc-900">{formatPrice(order.totalPrice)}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => markOrderAsCompleted(order.id)}
-                          className="bg-zinc-900 text-white px-6 py-3 rounded-xl font-bold text-sm hover:bg-zinc-800 transition-all shadow-lg shadow-black/10"
-                        >
-                          تکمیل و حذف از لیست
-                        </button>
-                        <button 
-                          onClick={() => deleteOrder(order.id)}
-                          className="bg-red-50 text-red-500 p-3 rounded-xl hover:bg-red-100 transition-colors"
-                          title="حذف اجباری"
-                        >
-                           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-1c0-1.171-.933-2.144-2.106-2.144H9.123c-1.173 0-2.083.973-2.083 2.144v1m4.217 0a48.274 48.274 0 0 1 5.213 0" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {order.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-zinc-800">{item.name}</span>
-                          <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
-                        </div>
-                        <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
-                          {item.quantity.toLocaleString('fa-IR')}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  onMarkCompleted={markOrderAsCompleted}
+                  onDelete={deleteOrder}
+                />
               ))
             )}
           </div>
@@ -348,21 +429,11 @@ const App: React.FC = () => {
 
           <div className="space-y-3 flex-grow overflow-y-auto custom-scrollbar px-2">
             {MENU_ITEMS.map((item) => (
-              <button 
+              <MenuItemRow
                 key={item.id} 
-                onClick={() => addToCart(item)}
-                className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
-                dir="rtl"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
-                  <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
-                    +
-                  </div>
-                </div>
-                <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
-              </button>
+                item={item}
+                onAdd={addToCart}
+              />
             ))}
           </div>
 
@@ -438,39 +509,12 @@ const App: React.FC = () => {
                 </div>
               ) : (
                 cart.map(item => (
-                  <div key={item.id} className="flex justify-between items-center bg-zinc-50/50 p-6 rounded-3xl border border-gray-50 shadow-sm transition-all hover:bg-zinc-50">
-                    <div className="flex flex-col">
-                      <span className="font-bold text-2xl mb-1">{item.name}</span>
-                      <span className="text-sm text-zinc-400 font-bold tracking-tighter">{formatPrice(item.numericPrice)}</span>
-                    </div>
-                    <div className="flex items-center gap-5">
-                      <div className="flex items-center bg-white border-2 border-zinc-100 rounded-2xl overflow-hidden shadow-inner p-1">
-                        <button 
-                          onClick={() => updateQuantity(item.id, -1)}
-                          className="w-10 h-10 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-colors rounded-xl font-black"
-                        >
-                          -
-                        </button>
-                        <span className="w-12 text-center font-black text-xl">
-                          {item.quantity.toLocaleString('fa-IR')}
-                        </span>
-                        <button 
-                          onClick={() => updateQuantity(item.id, 1)}
-                          className="w-10 h-10 flex items-center justify-center hover:bg-green-50 hover:text-green-500 transition-colors rounded-xl font-black"
-                        >
-                          +
-                        </button>
-                      </div>
-                      <button 
-                        onClick={() => removeFromCart(item.id)}
-                        className="text-gray-300 hover:text-red-600 transition-colors"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-7 h-7">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-1c0-1.171-.933-2.144-2.106-2.144H9.123c-1.173 0-2.083.973-2.083 2.144v1m4.217 0a48.274 48.274 0 0 1 5.213 0" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
+                  <CartItemRow
+                    key={item.id}
+                    item={item}
+                    onUpdateQuantity={updateQuantity}
+                    onRemove={removeFromCart}
+                  />
                 ))
               )}
             </div>
