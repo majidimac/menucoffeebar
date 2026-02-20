@@ -19,6 +19,7 @@ const CoffeeIcon = () => (
       <path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z" />
       <path d="M8 1c-.55 0-1 .45-1 1s1.45 1 1 2-1 .45-1 1 1.45 1 1 2c-.55 0-1 .45-1 1s1.45 1 1 2" />
       <path d="M12 1c-.55 0-1 .45-1 1s1.45 1 1 2-1 .45-1 1 1.45 1 1 2c-.55 0-1 .45-1 1s1.45 1 1 2" />
+      <path d="M16 1c-.55 0-1 .45-1 1s1.45 1 1 2-1 .45-1 1 1.45 1 1 2c-.55 0-1 .45-1 1s1.45 1 1 2" />
     </svg>
     <div className="w-10 h-1 bg-black mt-1 rounded-full opacity-30"></div>
   </div>
@@ -54,8 +55,13 @@ const App: React.FC = () => {
 
   // Use lazy state initialization to avoid redundant render on mount
   const [orders, setOrders] = useState<Order[]>(() => {
-    const savedOrders = localStorage.getItem('cafe_gandom_orders');
-    return savedOrders ? JSON.parse(savedOrders) : [];
+    try {
+      const savedOrders = localStorage.getItem('cafe_gandom_orders');
+      return savedOrders ? JSON.parse(savedOrders) : [];
+    } catch (e) {
+      console.error('Failed to parse orders from localStorage:', e);
+      return [];
+    }
   });
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
@@ -102,7 +108,7 @@ const App: React.FC = () => {
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).padEnd(6, '0').toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -361,7 +367,7 @@ const App: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{formatPrice(item.numericPrice)}</span>
               </button>
             ))}
           </div>
@@ -408,13 +414,13 @@ const App: React.FC = () => {
 
       {/* Cart Sidebar Overlay */}
       {isCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex justify-start">
           <div 
             className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md transition-opacity"
             onClick={() => setIsCartOpen(false)}
           ></div>
           <div 
-            className="relative w-full max-w-lg bg-white h-full shadow-2xl flex flex-col p-10 animate-slide-left border-r border-gray-100"
+            className="relative w-full max-w-lg bg-white h-full shadow-2xl flex flex-col p-10 animate-slide-in-right border-r border-gray-100"
             dir="rtl"
           >
             <div className="flex justify-between items-center mb-12">
