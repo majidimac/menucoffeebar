@@ -3,8 +3,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+const priceFormatter = new Intl.NumberFormat('fa-IR');
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return priceFormatter.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -92,17 +93,20 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
-
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  const { totalPrice, totalItemsCount } = useMemo(() => {
+    return cart.reduce(
+      (acc, item) => {
+        acc.totalPrice += item.numericPrice * item.quantity;
+        acc.totalItemsCount += item.quantity;
+        return acc;
+      },
+      { totalPrice: 0, totalItemsCount: 0 }
+    );
   }, [cart]);
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -323,7 +327,7 @@ const App: React.FC = () => {
                <div className="flex flex-col items-center">
                   <div className="w-60 h-60 md:w-80 md:h-80 rounded-full overflow-hidden shadow-[0_0_80px_rgba(0,0,0,0.8)] border-8 border-white/10 backdrop-blur-md group transition-transform duration-700 hover:scale-105">
                     <img 
-                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=1000&auto=format&fit=crop" 
+                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=600&auto=format&fit=crop"
                       alt="Coffee Cup" 
                       className="w-full h-full object-cover scale-110 group-hover:scale-125 transition-transform duration-1000"
                     />
