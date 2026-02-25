@@ -3,8 +3,12 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+// BOLT OPTIMIZATION: Persistent formatter instance avoids the overhead of
+// resolving locale and options on every formatPrice call.
+const priceFormatter = new Intl.NumberFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return priceFormatter.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -47,6 +51,31 @@ const FullScreenBackground = React.memo(() => (
   </div>
 ));
 
+interface MenuItemRowProps {
+  item: MenuItem;
+  onAdd: (item: MenuItem) => void;
+}
+
+// BOLT OPTIMIZATION: MenuItemRow is memoized to prevent unnecessary re-renders
+// when the cart or other application state changes. Since the menu data
+// is static, this ensures the list is only rendered once.
+const MenuItemRow = React.memo(({ item, onAdd }: MenuItemRowProps) => (
+  <button
+    onClick={() => onAdd(item)}
+    className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
+    dir="rtl"
+  >
+    <div className="flex items-center gap-4">
+      <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
+      <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
+        +
+      </div>
+    </div>
+    <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
+    <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+  </button>
+));
+
 const App: React.FC = () => {
   const [view, setView] = useState<AppView>('customer');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -68,7 +97,7 @@ const App: React.FC = () => {
     localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
   };
 
-  const addToCart = (item: MenuItem) => {
+  const addToCart = React.useCallback((item: MenuItem) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -76,7 +105,7 @@ const App: React.FC = () => {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
-  };
+  }, []);
 
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(i => {
@@ -92,12 +121,16 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
-
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  // BOLT OPTIMIZATION: Consolidate derived state into a single useMemo with a
+  // single pass (reduce) over the cart array to improve efficiency.
+  const { totalPrice, totalItemsCount } = useMemo(() => {
+    return cart.reduce(
+      (acc, item) => ({
+        totalPrice: acc.totalPrice + (item.numericPrice * item.quantity),
+        totalItemsCount: acc.totalItemsCount + item.quantity
+      }),
+      { totalPrice: 0, totalItemsCount: 0 }
+    );
   }, [cart]);
 
   const submitOrder = () => {
@@ -348,21 +381,11 @@ const App: React.FC = () => {
 
           <div className="space-y-3 flex-grow overflow-y-auto custom-scrollbar px-2">
             {MENU_ITEMS.map((item) => (
-              <button 
+              <MenuItemRow
                 key={item.id} 
-                onClick={() => addToCart(item)}
-                className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
-                dir="rtl"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
-                  <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
-                    +
-                  </div>
-                </div>
-                <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
-              </button>
+                item={item}
+                onAdd={addToCart}
+              />
             ))}
           </div>
 
