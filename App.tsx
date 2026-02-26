@@ -1,10 +1,13 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+// Reuse Intl.NumberFormat instance to avoid overhead and memory bloat from repeatedly creating objects
+const faFormatter = new Intl.NumberFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return faFormatter.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -47,6 +50,29 @@ const FullScreenBackground = React.memo(() => (
   </div>
 ));
 
+interface MenuItemRowProps {
+  item: MenuItem;
+  onAdd: (item: MenuItem) => void;
+}
+
+// Optimized list item component to prevent unnecessary re-renders of the menu
+const MenuItemRow = React.memo(({ item, onAdd }: MenuItemRowProps) => (
+  <button
+    onClick={() => onAdd(item)}
+    className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
+    dir="rtl"
+  >
+    <div className="flex items-center gap-4">
+      <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
+      <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
+        +
+      </div>
+    </div>
+    <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
+    <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+  </button>
+));
+
 const App: React.FC = () => {
   const [view, setView] = useState<AppView>('customer');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -68,7 +94,7 @@ const App: React.FC = () => {
     localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
   };
 
-  const addToCart = (item: MenuItem) => {
+  const addToCart = useCallback((item: MenuItem) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -76,7 +102,7 @@ const App: React.FC = () => {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
-  };
+  }, []);
 
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(i => {
@@ -92,17 +118,21 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
-
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  // Consolidated derived state into a single-pass for better efficiency and less GC pressure
+  const { totalPrice, totalItemsCount } = useMemo(() => {
+    let totalPrice = 0;
+    let totalItemsCount = 0;
+    for (const item of cart) {
+      totalPrice += item.numericPrice * item.quantity;
+      totalItemsCount += item.quantity;
+    }
+    return { totalPrice, totalItemsCount };
   }, [cart]);
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      // Improved ID generation with slice (replaces deprecated substr) for better format consistency
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -275,7 +305,7 @@ const App: React.FC = () => {
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
                         </div>
                         <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {faFormatter.format(item.quantity)}
                         </span>
                       </div>
                     ))}
@@ -348,21 +378,11 @@ const App: React.FC = () => {
 
           <div className="space-y-3 flex-grow overflow-y-auto custom-scrollbar px-2">
             {MENU_ITEMS.map((item) => (
-              <button 
+              <MenuItemRow
                 key={item.id} 
-                onClick={() => addToCart(item)}
-                className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
-                dir="rtl"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
-                  <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
-                    +
-                  </div>
-                </div>
-                <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
-              </button>
+                item={item}
+                onAdd={addToCart}
+              />
             ))}
           </div>
 
@@ -401,7 +421,7 @@ const App: React.FC = () => {
         </svg>
         {totalItemsCount > 0 && (
           <span className="absolute top-3 left-3 bg-amber-500 text-white text-[10px] font-black px-2 py-1 rounded-lg animate-bounce border-2 border-zinc-900">
-            {totalItemsCount.toLocaleString('fa-IR')}
+            {faFormatter.format(totalItemsCount)}
           </span>
         )}
       </button>
@@ -452,7 +472,7 @@ const App: React.FC = () => {
                           -
                         </button>
                         <span className="w-12 text-center font-black text-xl">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {faFormatter.format(item.quantity)}
                         </span>
                         <button 
                           onClick={() => updateQuantity(item.id, 1)}
