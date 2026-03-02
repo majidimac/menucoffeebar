@@ -3,8 +3,13 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+// Hoist formatters to avoid re-creation on every render
+const faFormatter = new Intl.NumberFormat('fa-IR');
+const timeFormatter = new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' });
+const dateFormatter = new Intl.DateTimeFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return faFormatter.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -82,6 +87,7 @@ const App: React.FC = () => {
     setCart(prev => prev.map(i => {
       if (i.id === id) {
         const newQty = Math.max(0, i.quantity + delta);
+        // Avoid object allocation if quantity reaches zero
         return newQty === 0 ? null : { ...i, quantity: newQty };
       }
       return i;
@@ -92,17 +98,21 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
-
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  // Performance pattern: Consolidate derived state into a single pass to reduce iterations and GC pressure
+  const { totalPrice, totalItemsCount } = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    for (const item of cart) {
+      total += item.numericPrice * item.quantity;
+      count += item.quantity;
+    }
+    return { totalPrice: total, totalItemsCount: count };
   }, [cart]);
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      // Use slice instead of deprecated substr
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -238,9 +248,9 @@ const App: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
+                        <span>{timeFormatter.format(order.timestamp)}</span>
                         <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+                        <span>{dateFormatter.format(order.timestamp)}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
@@ -275,7 +285,7 @@ const App: React.FC = () => {
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
                         </div>
                         <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {faFormatter.format(item.quantity)}
                         </span>
                       </div>
                     ))}
@@ -323,7 +333,7 @@ const App: React.FC = () => {
                <div className="flex flex-col items-center">
                   <div className="w-60 h-60 md:w-80 md:h-80 rounded-full overflow-hidden shadow-[0_0_80px_rgba(0,0,0,0.8)] border-8 border-white/10 backdrop-blur-md group transition-transform duration-700 hover:scale-105">
                     <img 
-                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=1000&auto=format&fit=crop" 
+                      src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=800&auto=format&fit=crop"
                       alt="Coffee Cup" 
                       className="w-full h-full object-cover scale-110 group-hover:scale-125 transition-transform duration-1000"
                     />
@@ -401,7 +411,7 @@ const App: React.FC = () => {
         </svg>
         {totalItemsCount > 0 && (
           <span className="absolute top-3 left-3 bg-amber-500 text-white text-[10px] font-black px-2 py-1 rounded-lg animate-bounce border-2 border-zinc-900">
-            {totalItemsCount.toLocaleString('fa-IR')}
+            {faFormatter.format(totalItemsCount)}
           </span>
         )}
       </button>
@@ -452,7 +462,7 @@ const App: React.FC = () => {
                           -
                         </button>
                         <span className="w-12 text-center font-black text-xl">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {faFormatter.format(item.quantity)}
                         </span>
                         <button 
                           onClick={() => updateQuantity(item.id, 1)}
