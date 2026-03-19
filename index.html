@@ -17,12 +17,12 @@
         .font-nastaliq {
             font-family: 'Aref Ruqaa Ink', serif;
         }
-        @keyframes slide-left {
+        @keyframes slide-in-right {
             from { transform: translateX(100%); }
             to { transform: translateX(0); }
         }
-        .animate-slide-left {
-            animation: slide-left 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        .animate-slide-in-right {
+            animation: slide-in-right 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
         @keyframes fade-in {
             from { opacity: 0; transform: translateY(10px); }
@@ -62,7 +62,6 @@
   }
 }
 </script>
-<link rel="stylesheet" href="/index.css">
 </head>
 <body class="bg-[#fcfcfc] text-[#333]">
     <div id="root"></div>
