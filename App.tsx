@@ -1,10 +1,24 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+/**
+ * GLOBAL FORMATTERS:
+ * Reusing Intl instances is significantly faster (up to 27x) than repeated
+ * toLocaleString() calls within render loops and avoids memory bloat.
+ */
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat('fa-IR');
+const PERSIAN_TIME_FORMATTER = new Intl.DateTimeFormat('fa-IR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+const PERSIAN_DATE_FORMATTER = new Intl.DateTimeFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return PERSIAN_NUMBER_FORMATTER.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -54,19 +68,28 @@ const App: React.FC = () => {
 
   // Use lazy state initialization to avoid redundant render on mount
   const [orders, setOrders] = useState<Order[]>(() => {
-    const savedOrders = localStorage.getItem('cafe_gandom_orders');
-    return savedOrders ? JSON.parse(savedOrders) : [];
+    try {
+      const savedOrders = localStorage.getItem('cafe_gandom_orders');
+      return savedOrders ? JSON.parse(savedOrders) : [];
+    } catch (e) {
+      console.error('Failed to load orders from localStorage:', e);
+      return [];
+    }
   });
 
+  const isInitialMount = useRef(true);
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
 
-  // Sync orders to localStorage
-  const updateOrders = (newOrders: Order[]) => {
-    setOrders(newOrders);
-    localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
-  };
+  // Sync orders to localStorage - Skip the initial mount to avoid redundant writes
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    localStorage.setItem('cafe_gandom_orders', JSON.stringify(orders));
+  }, [orders]);
 
   const addToCart = (item: MenuItem) => {
     setCart(prev => {
@@ -92,23 +115,26 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
-
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  const { totalPrice, totalItemsCount } = useMemo(() => {
+    return cart.reduce(
+      (acc, item) => {
+        acc.totalPrice += item.numericPrice * item.quantity;
+        acc.totalItemsCount += item.quantity;
+        return acc;
+      },
+      { totalPrice: 0, totalItemsCount: 0 }
+    );
   }, [cart]);
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
       status: 'pending',
     };
-    updateOrders([newOrder, ...orders]);
+    setOrders(prev => [newOrder, ...prev]);
     setCart([]);
     setIsCartOpen(false);
     setShowOrderSuccess(true);
@@ -128,12 +154,12 @@ const App: React.FC = () => {
 
   const markOrderAsCompleted = (id: string) => {
     // As per user request: When completing the order, it should be deleted/removed from the list
-    updateOrders(orders.filter(o => o.id !== id));
+    setOrders(prev => prev.filter(o => o.id !== id));
   };
 
   const deleteOrder = (id: string) => {
     if (window.confirm('آیا از حذف این سفارش مطمئن هستید؟')) {
-      updateOrders(orders.filter(o => o.id !== id));
+      setOrders(prev => prev.filter(o => o.id !== id));
     }
   };
 
@@ -238,9 +264,9 @@ const App: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
+                        <span>{PERSIAN_TIME_FORMATTER.format(order.timestamp)}</span>
                         <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+                        <span>{PERSIAN_DATE_FORMATTER.format(order.timestamp)}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
@@ -268,8 +294,8 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {order.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                    {order.items.map((item) => (
+                      <div key={item.id} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                         <div className="flex flex-col">
                           <span className="font-bold text-zinc-800">{item.name}</span>
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
@@ -361,7 +387,7 @@ const App: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{formatPrice(item.numericPrice)}</span>
               </button>
             ))}
           </div>
