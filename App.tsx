@@ -3,8 +3,21 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat('fa-IR');
+const PERSIAN_TIME_FORMATTER = new Intl.DateTimeFormat('fa-IR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false
+});
+const PERSIAN_DATE_FORMATTER = new Intl.DateTimeFormat('fa-IR', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric'
+});
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return PERSIAN_NUMBER_FORMATTER.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -49,23 +62,44 @@ const FullScreenBackground = React.memo(() => (
 
 const App: React.FC = () => {
   const [view, setView] = useState<AppView>('customer');
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const savedCart = localStorage.getItem('cafe_gandom_cart');
+      return savedCart ? JSON.parse(savedCart) : [];
+    } catch (err) {
+      console.error('Error loading cart:', err);
+      return [];
+    }
+  });
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   // Use lazy state initialization to avoid redundant render on mount
   const [orders, setOrders] = useState<Order[]>(() => {
-    const savedOrders = localStorage.getItem('cafe_gandom_orders');
-    return savedOrders ? JSON.parse(savedOrders) : [];
+    try {
+      const savedOrders = localStorage.getItem('cafe_gandom_orders');
+      return savedOrders ? JSON.parse(savedOrders) : [];
+    } catch (err) {
+      console.error('Error loading orders:', err);
+      return [];
+    }
   });
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
 
-  // Sync orders to localStorage
-  const updateOrders = (newOrders: Order[]) => {
-    setOrders(newOrders);
-    localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
+  // Sync cart to localStorage
+  useEffect(() => {
+    localStorage.setItem('cafe_gandom_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  // Sync orders to localStorage with functional update support
+  const updateOrders = (update: Order[] | ((prev: Order[]) => Order[])) => {
+    setOrders(prev => {
+      const next = typeof update === 'function' ? update(prev) : update;
+      localStorage.setItem('cafe_gandom_orders', JSON.stringify(next));
+      return next;
+    });
   };
 
   const addToCart = (item: MenuItem) => {
@@ -92,23 +126,22 @@ const App: React.FC = () => {
     setCart(prev => prev.filter(i => i.id !== id));
   };
 
-  const totalPrice = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0);
-  }, [cart]);
+  const cartStats = useMemo(() => ({
+    totalPrice: cart.reduce((sum, item) => sum + (item.numericPrice * item.quantity), 0),
+    totalItemsCount: cart.reduce((sum, item) => sum + item.quantity, 0)
+  }), [cart]);
 
-  const totalItemsCount = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.quantity, 0);
-  }, [cart]);
+  const { totalPrice, totalItemsCount } = cartStats;
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
       status: 'pending',
     };
-    updateOrders([newOrder, ...orders]);
+    updateOrders(prev => [newOrder, ...prev]);
     setCart([]);
     setIsCartOpen(false);
     setShowOrderSuccess(true);
@@ -238,9 +271,16 @@ const App: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
-                        <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+                        {(() => {
+                          const date = new Date(order.timestamp);
+                          return (
+                            <>
+                              <span>{PERSIAN_TIME_FORMATTER.format(date)}</span>
+                              <span className="mx-1">•</span>
+                              <span>{PERSIAN_DATE_FORMATTER.format(date)}</span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
@@ -268,8 +308,8 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {order.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                    {order.items.map((item) => (
+                      <div key={item.id} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                         <div className="flex flex-col">
                           <span className="font-bold text-zinc-800">{item.name}</span>
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
@@ -325,6 +365,7 @@ const App: React.FC = () => {
                     <img 
                       src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=1000&auto=format&fit=crop" 
                       alt="Coffee Cup" 
+                      loading="lazy"
                       className="w-full h-full object-cover scale-110 group-hover:scale-125 transition-transform duration-1000"
                     />
                   </div>
@@ -408,13 +449,13 @@ const App: React.FC = () => {
 
       {/* Cart Sidebar Overlay */}
       {isCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex justify-start">
           <div 
             className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md transition-opacity"
             onClick={() => setIsCartOpen(false)}
           ></div>
           <div 
-            className="relative w-full max-w-lg bg-white h-full shadow-2xl flex flex-col p-10 animate-slide-left border-r border-gray-100"
+            className="relative w-full max-w-lg bg-white h-full shadow-2xl flex flex-col p-10 animate-slide-left border-l border-gray-100"
             dir="rtl"
           >
             <div className="flex justify-between items-center mb-12">
