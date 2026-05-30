@@ -3,8 +3,17 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+// Hoisted global Intl formatters for performance
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat('fa-IR');
+const PERSIAN_TIME_FORMATTER = new Intl.DateTimeFormat('fa-IR', {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+const PERSIAN_DATE_FORMATTER = new Intl.DateTimeFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return PERSIAN_NUMBER_FORMATTER.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -49,24 +58,41 @@ const FullScreenBackground = React.memo(() => (
 
 const App: React.FC = () => {
   const [view, setView] = useState<AppView>('customer');
-  const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
-  // Use lazy state initialization to avoid redundant render on mount
+  // Use lazy state initialization with try-catch to avoid redundant render on mount and handle corruption
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('cafe_gandom_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      console.error('Failed to load cart from localStorage', e);
+      return [];
+    }
+  });
+
   const [orders, setOrders] = useState<Order[]>(() => {
-    const savedOrders = localStorage.getItem('cafe_gandom_orders');
-    return savedOrders ? JSON.parse(savedOrders) : [];
+    try {
+      const savedOrders = localStorage.getItem('cafe_gandom_orders');
+      return savedOrders ? JSON.parse(savedOrders) : [];
+    } catch (e) {
+      console.error('Failed to load orders from localStorage', e);
+      return [];
+    }
   });
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
 
-  // Sync orders to localStorage
-  const updateOrders = (newOrders: Order[]) => {
-    setOrders(newOrders);
-    localStorage.setItem('cafe_gandom_orders', JSON.stringify(newOrders));
-  };
+  // Sync state to localStorage using useEffect
+  useEffect(() => {
+    localStorage.setItem('cafe_gandom_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem('cafe_gandom_orders', JSON.stringify(orders));
+  }, [orders]);
 
   const addToCart = (item: MenuItem) => {
     setCart(prev => {
@@ -102,13 +128,13 @@ const App: React.FC = () => {
 
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
       status: 'pending',
     };
-    updateOrders([newOrder, ...orders]);
+    setOrders(prev => [newOrder, ...prev]);
     setCart([]);
     setIsCartOpen(false);
     setShowOrderSuccess(true);
@@ -128,12 +154,12 @@ const App: React.FC = () => {
 
   const markOrderAsCompleted = (id: string) => {
     // As per user request: When completing the order, it should be deleted/removed from the list
-    updateOrders(orders.filter(o => o.id !== id));
+    setOrders(prev => prev.filter(o => o.id !== id));
   };
 
   const deleteOrder = (id: string) => {
     if (window.confirm('آیا از حذف این سفارش مطمئن هستید؟')) {
-      updateOrders(orders.filter(o => o.id !== id));
+      setOrders(prev => prev.filter(o => o.id !== id));
     }
   };
 
@@ -238,9 +264,9 @@ const App: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
+                        <span>{PERSIAN_TIME_FORMATTER.format(new Date(order.timestamp))}</span>
                         <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+                        <span>{PERSIAN_DATE_FORMATTER.format(new Date(order.timestamp))}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
@@ -268,14 +294,14 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {order.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                    {order.items.map((item) => (
+                      <div key={item.id} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                         <div className="flex flex-col">
                           <span className="font-bold text-zinc-800">{item.name}</span>
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
                         </div>
                         <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {PERSIAN_NUMBER_FORMATTER.format(item.quantity)}
                         </span>
                       </div>
                     ))}
@@ -401,7 +427,7 @@ const App: React.FC = () => {
         </svg>
         {totalItemsCount > 0 && (
           <span className="absolute top-3 left-3 bg-amber-500 text-white text-[10px] font-black px-2 py-1 rounded-lg animate-bounce border-2 border-zinc-900">
-            {totalItemsCount.toLocaleString('fa-IR')}
+            {PERSIAN_NUMBER_FORMATTER.format(totalItemsCount)}
           </span>
         )}
       </button>
@@ -452,7 +478,7 @@ const App: React.FC = () => {
                           -
                         </button>
                         <span className="w-12 text-center font-black text-xl">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {PERSIAN_NUMBER_FORMATTER.format(item.quantity)}
                         </span>
                         <button 
                           onClick={() => updateQuantity(item.id, 1)}
