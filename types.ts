@@ -4,6 +4,7 @@ export interface MenuItem {
   name: string;
   price: string;
   numericPrice: number;
+  category: string;
 }
 
 export interface CartItem extends MenuItem {
