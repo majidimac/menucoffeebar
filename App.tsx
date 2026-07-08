@@ -3,8 +3,16 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { MENU_ITEMS } from './constants';
 import { MenuItem, CartItem, Order, AppView } from './types';
 
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat('fa-IR');
+const PERSIAN_TIME_FORMATTER = new Intl.DateTimeFormat('fa-IR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const PERSIAN_DATE_FORMATTER = new Intl.DateTimeFormat('fa-IR');
+
 const formatPrice = (price: number) => {
-  return price.toLocaleString('fa-IR') + ' تومان';
+  return PERSIAN_NUMBER_FORMATTER.format(price) + ' تومان';
 };
 
 const CoffeeIcon = () => (
@@ -32,6 +40,10 @@ const CoffeeIcon = () => (
  *    unnecessary unmounting/remounting on every render.
  * 3. Lazy Initialization: Used functional initializer for 'orders' state to avoid
  *    redundant localStorage access and an extra render cycle on mount.
+ * 4. Localized Formatting: Hoisted Intl.NumberFormat and Intl.DateTimeFormat
+ *    to avoid repeated instantiation of expensive objects during render.
+ * 5. Stable Keys: Improved React rendering performance by using unique item IDs
+ *    instead of array indices in order list renderings.
  */
 
 const bgImageUrl = "https://images.unsplash.com/photo-1442512595331-e89e73853f31?q=80&w=1200&auto=format&fit=crop";
@@ -61,6 +73,12 @@ const App: React.FC = () => {
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' } | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'info' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
 
   // Sync orders to localStorage
   const updateOrders = (newOrders: Order[]) => {
@@ -76,6 +94,7 @@ const App: React.FC = () => {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
+    showToast(`${item.name} به سبد خرید اضافه شد`, 'info');
   };
 
   const updateQuantity = (id: string, delta: number) => {
@@ -100,9 +119,19 @@ const App: React.FC = () => {
     return cart.reduce((sum, item) => sum + item.quantity, 0);
   }, [cart]);
 
+  const groupedMenu = useMemo(() => {
+    return MENU_ITEMS.reduce((acc, item) => {
+      if (!acc[item.category]) {
+        acc[item.category] = [];
+      }
+      acc[item.category].push(item);
+      return acc;
+    }, {} as Record<string, MenuItem[]>);
+  }, []);
+
   const submitOrder = () => {
     const newOrder: Order = {
-      id: Math.random().toString(36).substr(2, 6).toUpperCase(),
+      id: Math.random().toString(36).slice(2, 8).toUpperCase(),
       items: [...cart],
       totalPrice,
       timestamp: Date.now(),
@@ -113,6 +142,7 @@ const App: React.FC = () => {
     setIsCartOpen(false);
     setShowOrderSuccess(true);
     setTimeout(() => setShowOrderSuccess(false), 3000);
+    showToast('سفارش شما با موفقیت ثبت شد', 'success');
   };
 
   const handleAdminLogin = (e: React.FormEvent) => {
@@ -129,6 +159,7 @@ const App: React.FC = () => {
   const markOrderAsCompleted = (id: string) => {
     // As per user request: When completing the order, it should be deleted/removed from the list
     updateOrders(orders.filter(o => o.id !== id));
+    showToast('سفارش تکمیل و از لیست حذف شد', 'success');
   };
 
   const deleteOrder = (id: string) => {
@@ -230,7 +261,11 @@ const App: React.FC = () => {
                     <div>
                       <div className="flex items-center gap-4 mb-2">
                         <span className="font-black text-2xl tracking-tighter">ORD-{order.id}</span>
-                        <span className="text-[10px] px-3 py-1 rounded-full font-black uppercase bg-amber-100 text-amber-700">
+                        <span className={`text-[10px] px-3 py-1 rounded-full font-black uppercase transition-colors ${
+                          order.status === 'pending'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-green-100 text-green-700'
+                        }`}>
                           {order.status === 'pending' ? 'در صف تهیه' : 'تحویل شده'}
                         </span>
                       </div>
@@ -238,9 +273,9 @@ const App: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <span>{new Date(order.timestamp).toLocaleTimeString('fa-IR')}</span>
+                        <span>{PERSIAN_TIME_FORMATTER.format(order.timestamp)}</span>
                         <span className="mx-1">•</span>
-                        <span>{new Date(order.timestamp).toLocaleDateString('fa-IR')}</span>
+                        <span>{PERSIAN_DATE_FORMATTER.format(order.timestamp)}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
@@ -268,14 +303,14 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   <div className="p-8 bg-zinc-50/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {order.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
+                    {order.items.map((item) => (
+                      <div key={item.id} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                         <div className="flex flex-col">
                           <span className="font-bold text-zinc-800">{item.name}</span>
                           <span className="text-[10px] text-zinc-400">{formatPrice(item.numericPrice)}</span>
                         </div>
                         <span className="bg-zinc-900 text-white w-8 h-8 flex items-center justify-center rounded-lg font-black text-sm">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {PERSIAN_NUMBER_FORMATTER.format(item.quantity)}
                         </span>
                       </div>
                     ))}
@@ -346,23 +381,33 @@ const App: React.FC = () => {
 
           <div className="w-full h-[2px] bg-gradient-to-r from-transparent via-zinc-100 to-transparent mb-10 mx-auto max-w-[80%] opacity-50"></div>
 
-          <div className="space-y-3 flex-grow overflow-y-auto custom-scrollbar px-2">
-            {MENU_ITEMS.map((item) => (
-              <button 
-                key={item.id} 
-                onClick={() => addToCart(item)}
-                className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
-                dir="rtl"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
-                  <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
-                    +
-                  </div>
+          <div className="space-y-8 flex-grow overflow-y-auto custom-scrollbar px-2">
+            {(Object.entries(groupedMenu) as [string, MenuItem[]][]).map(([category, items]) => (
+              <div key={category} className="animate-fade-in">
+                <div className="flex items-center gap-4 mb-4">
+                  <h4 className="text-xl font-bold text-zinc-400 font-nastaliq whitespace-nowrap">{category}</h4>
+                  <div className="h-[1px] w-full bg-zinc-100"></div>
                 </div>
-                <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
-                <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
-              </button>
+                <div className="space-y-2">
+                  {items.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => addToCart(item)}
+                      className="w-full group flex justify-between items-center p-3 rounded-2xl transition-all hover:bg-zinc-50 active:scale-[0.97]"
+                      dir="rtl"
+                    >
+                      <div className="flex items-center gap-4">
+                        <span className="text-xl md:text-2xl text-zinc-900 font-bold group-hover:text-amber-900 transition-colors">{item.name}</span>
+                        <div className="bg-zinc-900 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-black opacity-0 group-hover:opacity-100 transition-all scale-50 group-hover:scale-100">
+                          +
+                        </div>
+                      </div>
+                      <div className="flex-grow mx-4 border-b-2 border-dotted border-zinc-100 h-0 self-end mb-2"></div>
+                      <span className="text-left text-zinc-500 font-bold whitespace-nowrap text-lg md:text-xl tracking-tight">{item.price}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
 
@@ -401,7 +446,7 @@ const App: React.FC = () => {
         </svg>
         {totalItemsCount > 0 && (
           <span className="absolute top-3 left-3 bg-amber-500 text-white text-[10px] font-black px-2 py-1 rounded-lg animate-bounce border-2 border-zinc-900">
-            {totalItemsCount.toLocaleString('fa-IR')}
+            {PERSIAN_NUMBER_FORMATTER.format(totalItemsCount)}
           </span>
         )}
       </button>
@@ -452,7 +497,7 @@ const App: React.FC = () => {
                           -
                         </button>
                         <span className="w-12 text-center font-black text-xl">
-                          {item.quantity.toLocaleString('fa-IR')}
+                          {PERSIAN_NUMBER_FORMATTER.format(item.quantity)}
                         </span>
                         <button 
                           onClick={() => updateQuantity(item.id, 1)}
@@ -490,6 +535,26 @@ const App: React.FC = () => {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-[100] animate-slide-up">
+          <div className={`px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 backdrop-blur-md border border-white/20 ${
+            toast.type === 'success' ? 'bg-zinc-900/90 text-white' : 'bg-white/90 text-zinc-900'
+          }`}>
+            {toast.type === 'success' ? (
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5 text-green-500">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+              </svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5 text-zinc-400">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+              </svg>
+            )}
+            <span className="font-bold text-sm">{toast.message}</span>
           </div>
         </div>
       )}
